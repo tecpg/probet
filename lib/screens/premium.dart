@@ -1,25 +1,49 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:hive/hive.dart';
 import 'package:onewinner/color/colors.dart';
-import 'package:onewinner/screens/vip_tips/champ.dart';
 import 'package:onewinner/screens/vip_tips/pro_1x2.dart';
 import 'package:onewinner/screens/vip_tips/pro_combo.dart';
-import 'package:onewinner/screens/sports/fooball/betcodes.dart';
-import 'package:onewinner/screens/sports/fooball/cornerkicks.dart';
-import 'package:onewinner/screens/sports/fooball/daily2odds.dart';
-import 'package:onewinner/screens/sports/fooball/market_tips.dart';
+import 'package:onewinner/subscription_manager.dart';
 
-class Premium extends StatelessWidget {
+class Premium extends StatefulWidget {
   Premium({Key? key}) : super(key: key);
+
+  @override
+  State<Premium> createState() => _PremiumState();
+}
+
+class _PremiumState extends State<Premium> {
+  bool isSubscribed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkSubscriptionStatus();
+    // Listen to subscription changes globally
+    SubscriptionManager.subscriptionStatus.addListener(() {
+      setState(() {
+        isSubscribed = SubscriptionManager.subscriptionStatus.value;
+      });
+    });
+  }
+
+  void _checkSubscriptionStatus() {
+    var box = Hive.box('userBox');
+    setState(() {
+      isSubscribed = box.get('active_subscription', defaultValue: false);
+    });
+  }
 
   final List<Map<String, String>> market = const [
     {'title': 'Pro 1x2', 'time': 'Win 2 to 5 Odd tips'},
     {'title': 'Pro Combo', 'time': 'Win 3 to 5 Odd tips'},
-    {'title': 'Champion Tips', 'time': 'Win 5 to 10 Odd tips'},
+    {'title': 'Champion Tips', 'time': 'NBA - Win 5 to 10 Odds'},
   ];
+
   final Map<String, Widget> screens = {
     'Pro 1x2': Pro1x2(),
     'Pro Combo': ProCombo(),
-    'Champion Tips': ChampTips(),
   };
 
   @override
@@ -102,20 +126,57 @@ class Premium extends StatelessWidget {
               ],
             ),
             SizedBox(height: 36),
+            // ✅ Show Active Subscription Text
+            if (isSubscribed)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8.0),
+                child: Center(
+                  child: Text(
+                    "Active Subscription",
+                    style: TextStyle(
+                      color: secondary,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+              ),
             Expanded(
               child: ListView.builder(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 8,
                 ),
-                itemCount: market.length, // VERY IMPORTANT
+                itemCount: market.length,
                 itemBuilder: (context, index) {
                   final match = market[index];
 
                   return GestureDetector(
                     onTap: () {
                       final title = match['title'];
-                      if (screens.containsKey(title)) {
+
+                      if (!isSubscribed) {
+                        // User is not subscribed → show dialog
+                        showCupertinoDialog(
+                          context: context,
+                          builder: (_) => CupertinoAlertDialog(
+                            title: const Text('Premium Package'),
+                            content: const Padding(
+                              padding: EdgeInsets.only(top: 8.0),
+                              child: Text(
+                                'This is a premium package available only for subscribers.',
+                              ),
+                            ),
+                            actions: [
+                              CupertinoDialogAction(
+                                child: const Text('Ok'),
+                                onPressed: () => Navigator.pop(context),
+                              ),
+                            ],
+                          ),
+                        );
+                      } else if (screens.containsKey(title)) {
+                        // User is subscribed → open the premium screen
                         Navigator.push(
                           context,
                           MaterialPageRoute(builder: (_) => screens[title]!),
@@ -136,7 +197,6 @@ class Premium extends StatelessWidget {
                         ),
                         borderRadius: BorderRadius.circular(12),
                       ),
-
                       child: Padding(
                         padding: const EdgeInsets.all(8.0),
                         child: Row(
@@ -155,9 +215,7 @@ class Premium extends StatelessWidget {
                                 child: Image.asset('assets/images/premium.png'),
                               ),
                             ),
-
                             const SizedBox(width: 12),
-
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,6 +240,7 @@ class Premium extends StatelessWidget {
                               ),
                             ),
 
+                            // 🔓 Lock / Unlock icon
                             Container(
                               padding: const EdgeInsets.all(6),
                               decoration: BoxDecoration(
@@ -195,8 +254,8 @@ class Premium extends StatelessWidget {
                                   ),
                                 ],
                               ),
-                              child: const Icon(
-                                Icons.lock,
+                              child: Icon(
+                                isSubscribed ? Icons.lock_open : Icons.lock,
                                 size: 18,
                                 color: primary,
                               ),

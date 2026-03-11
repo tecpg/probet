@@ -1,10 +1,13 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:hive/hive.dart';
+// import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:onewinner/adsUnits.dart' as adsUnits;
 import 'package:onewinner/color/colors.dart';
 import 'package:onewinner/main.dart';
 import 'package:onewinner/screens/home.dart';
+import 'package:onewinner/subscription_manager.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({Key? key}) : super(key: key);
@@ -39,10 +42,16 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   /// CHECK USER SUBSCRIPTION
-  void _checkSubscriptionStatus() async {
-    // bool subscribed = box.get('active_subscription', defaultValue: false);
 
-    //if (mounted) setState(() => _isSubscribed = subscribed);
+  void _checkSubscriptionStatus() async {
+    var box = Hive.box('userBox');
+    bool isSubscribed = box.get('active_subscription', defaultValue: false);
+    if (mounted) {
+      setState(() {
+        _isSubscribed = isSubscribed;
+      });
+    }
+    print(_isSubscribed);
   }
 
   /// NAVIGATION LOGIC
@@ -51,16 +60,17 @@ class _SplashScreenState extends State<SplashScreen> {
       // Skip ads
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => const MyApp()),
+        MaterialPageRoute(builder: (_) => const Home()),
       );
     } else {
-      // Show interstitial
+      //Show interstitial
       _showInterstitialAd();
     }
   }
 
-  /// LOAD INTERSTITIAL AD
+  //LOAD INTERSTITIAL AD
   void _loadInterstitialAd() {
+    print("Loading interstitial ad...");
     InterstitialAd.load(
       adUnitId: adsUnits.IntertistialAd,
       request: const AdRequest(),
@@ -68,33 +78,78 @@ class _SplashScreenState extends State<SplashScreen> {
         onAdLoaded: (ad) {
           _interstitialAd = ad;
           setState(() => _isInterstitialAdLoaded = true);
+          debugPrint("Interstitial Ad loaded successfully.");
         },
-        onAdFailedToLoad: (error) {
+        onAdFailedToLoad: (LoadAdError error) {
           _isInterstitialAdLoaded = false;
+          debugPrint("Interstitial Ad failed to load: $error");
+          // Optional: log more details
+          debugPrint("Error code: ${error.code}");
+          debugPrint("Error domain: ${error.domain}");
+          debugPrint("Error message: ${error.message}");
         },
       ),
     );
   }
 
-  /// SHOW AD OR OPEN APP
   void _showInterstitialAd() {
+    // First check subscription
+    if (SubscriptionManager.subscriptionStatus.value) {
+      // User is subscribed → skip ads
+      debugPrint("User subscribed, skipping interstitial ad.");
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const Home()),
+      );
+      return;
+    }
+
+    print('Ads called for non-subscribed user');
+
     if (_isInterstitialAdLoaded && _interstitialAd != null) {
       _interstitialAd!.fullScreenContentCallback = FullScreenContentCallback(
-        onAdDismissedFullScreenContent: (ad) {
+        onAdShowedFullScreenContent: (ad) {
+          debugPrint("Interstitial ad showed successfully.");
+        },
+        onAdFailedToShowFullScreenContent: (ad, error) {
+          debugPrint("Interstitial failed to show: $error");
           ad.dispose();
           Navigator.pushReplacement(
             context,
-            MaterialPageRoute(builder: (_) => Home()),
+            MaterialPageRoute(builder: (_) => const Home()),
           );
+        },
+        onAdDismissedFullScreenContent: (ad) {
+          debugPrint("Interstitial ad dismissed.");
+          ad.dispose();
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (_) => const Home()),
+          );
+        },
+        onAdImpression: (ad) {
+          debugPrint("Interstitial ad impression recorded.");
         },
       );
 
-      _interstitialAd!.show();
-      _interstitialAd = null;
+      try {
+        _interstitialAd!.show();
+        debugPrint("Interstitial ad show called.");
+      } catch (e, stack) {
+        debugPrint("Error showing interstitial ad: $e");
+        debugPrint(stack.toString());
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const Home()),
+        );
+      } finally {
+        _interstitialAd = null;
+      }
     } else {
+      debugPrint("Interstitial ad not loaded, opening app directly.");
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => Home()),
+        MaterialPageRoute(builder: (_) => const Home()),
       );
     }
   }
@@ -136,10 +191,13 @@ class _SplashScreenState extends State<SplashScreen> {
 
               const SizedBox(height: 30),
 
-              const CupertinoActivityIndicator(radius: 15, color: secondary),
+              // Show loader only when button is NOT visible
+              if (!showContinue)
+                const CupertinoActivityIndicator(radius: 15, color: secondary),
 
               const Spacer(),
 
+              // Show button when showContinue is true
               if (showContinue)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 40),

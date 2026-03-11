@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
 import 'package:internet_connection_checker/internet_connection_checker.dart';
+import 'package:onewinner/subscription_manager.dart';
 import 'package:onewinner/color/colors.dart';
 import 'package:purchases_flutter/models/entitlement_info_wrapper.dart';
 import 'package:purchases_flutter/models/offerings_wrapper.dart';
@@ -24,6 +25,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   int _selectedOption = 0; // Non-nullable int with default value
   Offerings? _offerings;
   Map<String, EntitlementInfo> _entitlements = {};
+
   List<bool> _isLoadingList = [];
   late StreamSubscription subscription;
   bool isDeviceConnected = false;
@@ -99,6 +101,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
         var box = Hive.box('userBox');
         await box.put('active_subscription', true);
+
+        await SubscriptionManager.updateSubscription(true);
+
+        // Optionally, refresh UI if needed
+        if (mounted) setState(() {});
       }
     } catch (e) {
       if (e is PlatformException) {
@@ -136,6 +143,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       if (hasActiveSubscription) {
         // Save active subscription status in Hive
         await box.put('active_subscription', true);
+        await SubscriptionManager.updateSubscription(true);
 
         print('✅ User has an active subscription');
         customerInfo.entitlements.active.forEach((key, entitlement) {
@@ -145,7 +153,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       } else {
         // Save inactive subscription status in Hive
         await box.put('active_subscription', false);
-
+        await SubscriptionManager.updateSubscription(false);
         print('❌ User does not have an active subscription');
       }
     } catch (e) {

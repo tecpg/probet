@@ -10,8 +10,9 @@ import 'package:onewinner/api/apiService.dart';
 import 'package:onewinner/color/colors.dart';
 import 'package:onewinner/screens/country_code.dart' as CountryData;
 import 'package:onewinner/screens/market_prediction_dart.dart';
-import 'package:onewinner/screens/sports/fooball/match_details.dart';
-import 'upcoming_details.dart'; // Your prediction detail screen
+import 'package:onewinner/screens/sports/prediction_details.dart';
+import 'package:onewinner/screens/subscribe.dart';
+import 'package:onewinner/subscription_manager.dart';
 import 'package:http/http.dart' as http;
 import 'dart:async';
 import 'package:flutter/cupertino.dart';
@@ -43,6 +44,8 @@ class _PredictionsScreenState extends State<PredictionsScreen> {
   bool _isInterstitialAdLoaded = false;
   InterstitialAd? _interstitialAd;
   int pastDateClickCount = 0;
+
+  List<dynamic>? fixtures;
 
   @override
   void initState() {
@@ -79,19 +82,29 @@ class _PredictionsScreenState extends State<PredictionsScreen> {
   }
 
   void _showInterstitialAd() {
-    if (_isInterstitialAdLoaded) {
-      _interstitialAd?.fullScreenContentCallback = FullScreenContentCallback(
+    // 🔒 Do NOT show ads for subscribed users
+    if (SubscriptionManager.subscriptionStatus.value) {
+      debugPrint('User subscribed – skipping interstitial ad');
+      return;
+    }
+
+    if (_isInterstitialAdLoaded && _interstitialAd != null) {
+      _interstitialAd!.fullScreenContentCallback = FullScreenContentCallback(
         onAdDismissedFullScreenContent: (Ad ad) {
           ad.dispose();
-          _loadInterstitialAd(); // Optionally, load another ad
+          _loadInterstitialAd(); // preload next ad
         },
         onAdFailedToShowFullScreenContent: (Ad ad, AdError error) {
+          debugPrint('Interstitial failed to show: $error');
           ad.dispose();
-          _loadInterstitialAd(); // Optionally, load another ad
+          _loadInterstitialAd();
         },
       );
-      _interstitialAd?.show();
-      _interstitialAd = null; // Dispose of the ad after showing it
+
+      _interstitialAd!.show();
+      _interstitialAd = null; // clear reference after showing
+    } else {
+      debugPrint('Interstitial not loaded yet');
     }
   }
 
@@ -103,10 +116,7 @@ class _PredictionsScreenState extends State<PredictionsScreen> {
         });
       }
 
-      String pick = 'prima_tips';
-      print(pick);
-
-      List<dynamic> picks = await ApiService.fetchPrimaTips(context, pick);
+      List<dynamic> picks = await ApiService.fetchPrimaTips(context);
 
       if (picks.isEmpty) _showMessage('No picks yet!');
       picks = picks.reversed.toList();
@@ -237,6 +247,62 @@ class _PredictionsScreenState extends State<PredictionsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: primary,
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF122E1D), primary],
+            ),
+          ),
+        ),
+        title: Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.all(4.0),
+            child: Image.asset('assets/images/pro.png', width: 50, height: 20),
+          ),
+        ),
+        actions: [
+          GestureDetector(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => SubscriptionScreen()),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 8,
+                  horizontal: 16,
+                ),
+                decoration: BoxDecoration(
+                  color: primary,
+                  borderRadius: BorderRadius.circular(50),
+                ),
+                child: Row(
+                  children: [
+                    Image.asset(
+                      'assets/images/unlock.png',
+                      width: 16,
+                      height: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Container(height: 20, width: 1, color: Color(0xFF52626E)),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'Unlock All Tips',
+                      style: TextStyle(color: white, fontSize: 10),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
 
       body: Column(
         children: [
@@ -314,260 +380,103 @@ Widget getMarketTips(
   Map<String, dynamic> data,
   String sport,
 ) {
-  var league = data['league'];
-  var fixture = data['fixtures'];
   var odd = data['odd'];
-  var date = data['date'];
-  var tipDescription = data['tip'];
-  var flag = data['flag'].toString().toLowerCase();
   var time = data['match_time'].toString().replaceAll('GMT', '').trim();
 
-  var score = data['score'];
-  var result = data['result'];
+  String homeTeam = data['home_team'] ?? '';
+  String awayTeam = data['away_team'] ?? '';
 
-  if (result == 'Won') {
-  } else if (result == 'Lost') {
-  } else {}
+  String homeLogo = data['home_logo'] ?? '';
+  String awayLogo = data['away_logo'] ?? '';
 
-  List<String> scores = score.split(
-    RegExp(r"\s*[:\-]\s*", caseSensitive: false),
-  );
+  String leagueLogo = data['league_logo'] ?? '';
 
-  // Assign the split parts to homeTeamScore and awayTeamScore
-  String homeTeamScore = scores[0].trim();
-  String awayTeamScore = scores.length > 1
-      ? scores[1].replaceAll(".", "").trim()
-      : '0'; // Default to '0' if score is malformed.
-
-  // Split using a RegExp that matches any variation of "vs", case insensitive
-  List<String> teams = fixture.split(
-    RegExp(r" vs | VS | Vs ", caseSensitive: false),
-  );
-
-  String tip = PredictionData.getPredictionValue(tipDescription);
-
-  String homeTeam = teams[0].trim();
-  String awayTeam = teams.length > 1 ? teams[1].replaceAll(".", "").trim() : '';
-
-  String flagString = flag;
-
-  List<String> parts = flagString.split(' - ');
-
-  var country = league.split('-').first.trim();
-  String? countryCode = CountryData.getCountryCodeByName(country);
-
-  return Card(
-    color: const Color.fromARGB(179, 11, 37, 56),
-    elevation: 0,
-    clipBehavior: Clip.hardEdge,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 🏀 Left Column (icon + date)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Image.asset(
-                'assets/images/${sport}',
-                fit: BoxFit.cover,
-                width: 24,
-              ),
-              const SizedBox(height: 8),
-              const Icon(
-                Icons.alarm,
-                size: 18,
-                color: Color.fromARGB(255, 114, 124, 114),
-              ),
-              Text(
-                formatDate(date),
-                style: const TextStyle(color: white_100, fontSize: 10),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                time,
-                style: const TextStyle(color: white_100, fontSize: 10),
-              ),
-            ],
-          ),
-
-          // 🔹 Vertical Divider
-          Container(
-            width: 1.5,
-            height: 80,
-            margin: const EdgeInsets.symmetric(horizontal: 8.0),
-            color: const Color.fromARGB(255, 32, 62, 86),
-          ),
-
-          // ⚽ Main Content (Country • League + Teams + Tip)
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 8.0,
-                vertical: 6.0,
-              ),
+  return InkWell(
+    borderRadius: BorderRadius.circular(6),
+    onTap: () {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PredictionDetails(data: data, sport: sport),
+        ),
+      );
+    },
+    child: Card(
+      color: const Color.fromARGB(179, 11, 37, 56),
+      elevation: 0,
+      clipBehavior: Clip.hardEdge,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+        child: Row(
+          children: [
+            /// HOME TEAM
+            Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  // 🏳️ Country & League
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      // 🟢 Circle with SVG flag
-                      Container(
-                        width: 20,
-                        height: 20,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            colors: [primaryGradient, secondaryGradient],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                        ),
-                        child: ClipOval(
-                          child: countryCode != null && countryCode.isNotEmpty
-                              ? SvgPicture.network(
-                                  'https://flagcdn.com/${countryCode}.svg',
-                                  width: 16,
-                                  height: 16,
-                                  fit: BoxFit.cover,
-                                  placeholderBuilder: (context) => Image.asset(
-                                    'assets/images/${sport}',
-                                    fit: BoxFit.cover,
-                                  ),
-                                )
-                              : Image.asset(
-                                  'assets/images/football.png',
-                                  width: 18,
-                                  height: 18,
-                                  fit: BoxFit.contain,
-                                ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          league,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color.fromARGB(255, 216, 216, 217),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-
+                  _teamLogo(homeLogo),
                   const SizedBox(height: 6),
-
-                  // 🏟 Home + Away + Tip Row
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      // 🏠 Home & Away Teams
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              homeTeam,
-                              style: const TextStyle(
-                                color: white_100,
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              awayTeam,
-                              style: const TextStyle(
-                                color: white_100,
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.all(1),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(4),
-                                      color: offbutton,
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(4.0),
-                                      child: Text(
-                                        "Prediction:",
-                                        style: const TextStyle(
-                                          color: secondary,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Container(
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(4),
-                                      color: offbutton,
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(4.0),
-                                      child: Text(
-                                        tip,
-                                        style: const TextStyle(
-                                          color: white_100,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // 🎯 TipDescription at Extreme Right
-                      Padding(
-                        padding: const EdgeInsets.all(1),
-                        child: Row(
-                          children: [
-                            Container(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(4),
-                                color: offbutton,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(4.0),
-                                child: Text(
-                                  odd,
-                                  style: const TextStyle(
-                                    color: secondary,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                  Text(
+                    homeTeam,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: white_100, fontSize: 13),
                   ),
                 ],
               ),
             ),
-          ),
-        ],
+
+            /// TIME + ODD
+            Column(
+              children: [
+                Text(
+                  time,
+                  style: const TextStyle(
+                    color: white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  decoration: BoxDecoration(
+                    color: offbutton,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 3,
+                    horizontal: 8,
+                  ),
+                  child: Text(
+                    odd,
+                    style: const TextStyle(
+                      color: secondary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            /// AWAY TEAM
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _teamLogo(awayLogo),
+                  const SizedBox(height: 6),
+                  Text(
+                    awayTeam,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: white_100, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -634,22 +543,6 @@ Widget getMarketTipResults(
             crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              Image.asset(
-                'assets/images/${sport}',
-                fit: BoxFit.cover,
-                width: 24,
-              ),
-              const SizedBox(height: 8),
-              const Icon(
-                Icons.alarm,
-                size: 18,
-                color: Color.fromARGB(255, 114, 124, 114),
-              ),
-              Text(
-                formatDate(date),
-                style: const TextStyle(color: white_100, fontSize: 10),
-              ),
-              const SizedBox(height: 4),
               Text(
                 time,
                 style: const TextStyle(color: white_100, fontSize: 10),
@@ -742,7 +635,6 @@ Widget getMarketTipResults(
                               style: const TextStyle(
                                 color: white_100,
                                 fontSize: 14,
-                                fontWeight: FontWeight.bold,
                               ),
                             ),
                             const SizedBox(height: 4),
@@ -751,7 +643,6 @@ Widget getMarketTipResults(
                               style: const TextStyle(
                                 color: white_100,
                                 fontSize: 14,
-                                fontWeight: FontWeight.bold,
                               ),
                             ),
                             Padding(
@@ -905,4 +796,20 @@ String formatDate2(String rawDate) {
   } catch (e) {
     return rawDate; // fallback if parsing fails
   }
+}
+
+Widget _teamLogo(String logoUrl) {
+  if (logoUrl.isEmpty) {
+    return const SizedBox(width: 18, height: 18);
+  }
+
+  return Image.network(
+    logoUrl,
+    width: 32,
+    height: 32,
+    fit: BoxFit.contain,
+    errorBuilder: (context, error, stackTrace) {
+      return const Icon(Icons.shield, size: 16, color: white_100);
+    },
+  );
 }

@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:internet_connection_checker/internet_connection_checker.dart';
 import 'package:onesignal_flutter/onesignal_flutter.dart';
+import 'package:onewinner/subscription_manager.dart';
 import 'package:onewinner/color/colors.dart';
 import 'package:onewinner/config/constants.dart';
 import 'package:onewinner/screens/splash_screen.dart';
@@ -24,8 +25,13 @@ void main() async {
     testDeviceIds: ['c52b45dacf7db646ff01f0423fcdad4b'],
   );
 
-  MobileAds.instance.updateRequestConfiguration(requestConfiguration);
-  MobileAds.instance.initialize();
+  try {
+    await MobileAds.instance.updateRequestConfiguration(requestConfiguration);
+    await MobileAds.instance.initialize();
+  } catch (e) {
+    debugPrint("AdMob init failed: $e");
+  }
+
   // Purchases SDK
   await Purchases.setDebugLogsEnabled(true);
   await Purchases.configure(PurchasesConfiguration(appleApiKey));
@@ -36,6 +42,8 @@ void main() async {
 
   await Hive.initFlutter();
   await Hive.openBox('userBox');
+
+  await SubscriptionManager.init(); // <-- set initial value
 
   runApp(const App());
 }
@@ -75,9 +83,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-
     WidgetsBinding.instance.addObserver(this);
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) checkForAppUpdate(context);
     });
@@ -94,7 +100,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   /// **************************************
   @override
   Widget build(BuildContext context) {
-    return const Home(); // ← MAIN APP SCREEN
+    return const SplashScreen(); // ← MAIN APP SCREEN
   }
 
   // ====================================================

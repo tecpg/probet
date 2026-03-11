@@ -2,9 +2,9 @@ import 'package:curved_labeled_navigation_bar/curved_navigation_bar.dart';
 import 'package:curved_labeled_navigation_bar/curved_navigation_bar_item.dart';
 import 'package:flutter/material.dart';
 import 'package:onewinner/color/colors.dart';
-import 'package:onewinner/screens/games.dart';
 import 'package:onewinner/screens/menu.dart';
 import 'package:onewinner/screens/premium.dart';
+import 'package:onewinner/screens/sports/predictions.dart';
 import 'package:onewinner/screens/subscribe.dart' hide primary;
 
 class Home extends StatefulWidget {
@@ -20,7 +20,12 @@ class _HomeState extends State<Home> {
   GlobalKey<CurvedNavigationBarState> _bottomNavigationKey = GlobalKey();
   bool isDeviceConnected = false;
   bool isAlertSet = false;
-  final screens = [Games(), Premium(), SubscriptionScreen(), MenuScreen()];
+  final screens = [
+    PredictionsScreen(),
+    Premium(),
+    SubscriptionScreen(),
+    MenuScreen(),
+  ];
 
   @override
   Widget build(BuildContext context) {

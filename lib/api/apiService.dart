@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
+import 'package:hive/hive.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter/material.dart';
+import 'package:onewinner/api/apiConfig.dart';
 
 class ApiService {
   static void _showErrorDialog(BuildContext context, String message) {
@@ -20,115 +22,58 @@ class ApiService {
     );
   }
 
-  static Future<List<dynamic>> fetchMarketTips(
+  static Future<List<Map<String, dynamic>>> fetchTodayFixtures(
     BuildContext context,
-    String pickType,
   ) async {
-    const String baseUrl =
-        "https://www.kingsbettingtips.com/kbtapp-ios/get_free_tips.php";
+    var box = Hive.box('fixturesBox');
+    final String key = 'today';
 
-    Uri uri = Uri.parse(baseUrl);
+    // Check cache first
+    if (box.containsKey(key)) {
+      print('Returning cached data for today');
+      List<dynamic> cached = box.get(key);
+      // Ensure each item is Map<String, dynamic>
+      List<Map<String, dynamic>> fixtures = cached
+          .map<Map<String, dynamic>>((e) => Map<String, dynamic>.from(e))
+          .toList();
 
-    // Create a map to hold your string value
-    Map<String, String> data = {'pickType': pickType};
+      // Mark near-live fixtures
+      _markNearLive(fixtures);
 
-    try {
-      final response = await http.post(uri, body: data);
-
-      if (response.statusCode == 200) {
-        var tip = jsonDecode(response.body);
-
-        // Check if the response contains an error
-        if (tip is Map && tip.containsKey('error') && tip['error'] == true) {
-          // Show a dialog with the error message
-          _showErrorDialog(
-            context,
-            tip['message'] ?? 'Unknown error occurred.',
-          );
-          return []; // Return empty list in case of error
-        } else {
-          print(tip);
-          // Handle successful response
-          return tip;
-        }
-      } else {
-        // Handle non-200 status code
-        _showErrorDialog(
-          context,
-          'Failed to fetch tips. Please try again later.',
-        );
-        return [];
-      }
-    } catch (e) {
-      // Handle unexpected errors
-      _showErrorDialog(context, 'An error occurred');
-      return [];
+      return fixtures;
     }
-  }
 
-  static Future<List<dynamic>> fetchMarketTipsResult(
-    BuildContext context,
-    String pickType,
-    String mDate,
-  ) async {
-    const String baseUrl =
-        "https://www.kingsbettingtips.com/kbtapp-ios/get_onewinner_free_tip_results.php";
+    // Fetch from API
+    final String url = "${ApiConfig.baseUrl}/fixtures/today";
 
-    Uri uri = Uri.parse(baseUrl);
-    Map<String, String> data = {'date': mDate, 'pickType': pickType};
-
-    print(mDate);
+    Uri uri = Uri.parse(url);
 
     try {
-      final response = await http.post(uri, body: data);
-
-      if (response.statusCode == 200) {
-        var tipResults = jsonDecode(response.body);
-        print(tipResults);
-
-        if (tipResults is Map && tipResults['error'] == true) {
-          _showErrorDialog(
-            context,
-            tipResults['message'] ?? 'Unknown error occurred.',
-          );
-          return [];
-        } else {
-          // ✅ Only return the predictions array
-          return tipResults['predictions'] ?? [];
-        }
-      } else {
-        _showErrorDialog(
-          context,
-          'Failed to fetch tips. Please try again later.',
-        );
-        return [];
-      }
-    } catch (e) {
-      _showErrorDialog(context, 'An error occurred: $e');
-      return [];
-    }
-  }
-
-  static Future<List<dynamic>> fetchPrimaTips(BuildContext context) async {
-    const String baseUrl =
-        "https://delay-btn-bot-7aad7bcd56bd.herokuapp.com/fixtures/today";
-
-    Uri uri = Uri.parse(baseUrl);
-
-    try {
-      // Use GET instead of POST
       final response = await http.get(uri);
 
       if (response.statusCode == 200) {
-        var tip = jsonDecode(response.body);
+        var decoded = jsonDecode(response.body);
 
-        // If FastAPI returns an error object
-        if (tip is Map && tip.containsKey('error')) {
-          _showErrorDialog(context, tip['error'] ?? 'Unknown error occurred.');
+        if (decoded is Map && decoded.containsKey('error')) {
+          _showErrorDialog(
+            context,
+            decoded['error'] ?? 'Unknown error occurred.',
+          );
           return [];
-        } else if (tip is List) {
-          // Successful response
-          return tip;
+        } else if (decoded is List) {
+          // Convert each item to Map<String, dynamic> before caching
+          List<Map<String, dynamic>> fixtures = decoded
+              .map<Map<String, dynamic>>((e) => Map<String, dynamic>.from(e))
+              .toList();
+
+          // Mark near-live fixtures
+          _markNearLive(fixtures);
+
+          // Cache locally
+          // box.put(key, fixtures);
+          print('📦 new data Cache for today');
+
+          return fixtures;
         } else {
           _showErrorDialog(context, 'Unexpected response format.');
           return [];
@@ -141,54 +86,74 @@ class ApiService {
         return [];
       }
     } catch (e) {
-      _showErrorDialog(context, 'An error occurred: $e');
+      _showErrorDialog(context, 'An error occurred');
+      print({e});
       return [];
     }
   }
 
-  static Future<List<dynamic>> fetchPrimaTipsResults(
+  /// Helper to mark fixtures as near-live
+  static void _markNearLive(List<Map<String, dynamic>> fixtures) {
+    final now = DateTime.now().toUtc();
+
+    for (var item in fixtures) {
+      if (item.containsKey('fixture')) {
+        final fixture = item['fixture'];
+        final fixtureTime = DateTime.parse(fixture['date']);
+        final diffMinutes = fixtureTime.difference(now).inMinutes;
+
+        fixture['isNearLive'] =
+            (diffMinutes <= 15 && diffMinutes >= -90) ||
+            fixture['status'] == 'LIVE' ||
+            fixture['status'] == '1H' ||
+            fixture['status'] == '2H';
+      }
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> fetchFixturesByDate(
     BuildContext context,
-    String mDate,
-    String pickType,
+    String date,
   ) async {
-    const String baseUrl =
-        "https://www.bettingtipsnet.com/ios/onewinner/get_prima_results.php";
+    var box = Hive.box('fixturesBox');
+    final String key = date;
 
-    Uri uri = Uri.parse(baseUrl);
+    // ✅ CACHE FIRST
+    if (box.containsKey(key)) {
+      print('📦 Cache hit for $date');
+      List<dynamic> cached = box.get(key);
 
-    // Create a map to hold your string value
-    Map<String, String> data = {'date': mDate, 'pickType': pickType};
+      return cached
+          .map<Map<String, dynamic>>((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+
+    final String url = "${ApiConfig.baseUrl}/fixtures/$date";
 
     try {
-      final response = await http.post(uri, body: data);
+      final response = await http.get(Uri.parse(url));
 
       if (response.statusCode == 200) {
-        var tip = jsonDecode(response.body);
+        var decoded = jsonDecode(response.body);
 
-        // Check if the response contains an error
-        if (tip is Map && tip.containsKey('error') && tip['error'] == true) {
-          // Show a dialog with the error message
-          _showErrorDialog(
-            context,
-            tip['message'] ?? 'Unknown error occurred.',
-          );
-          return []; // Return empty list in case of error
-        } else {
-          print(tip);
-          // Handle successful response
-          return tip;
+        if (decoded is List) {
+          List<Map<String, dynamic>> fixtures = decoded
+              .map<Map<String, dynamic>>((e) => Map<String, dynamic>.from(e))
+              .toList();
+
+          box.put(key, fixtures); // ✅ cache
+          print('📦 new data Cache for $date');
+          return fixtures;
         }
-      } else {
-        // Handle non-200 status code
-        _showErrorDialog(
-          context,
-          'Failed to fetch tips. Please try again later.',
-        );
+
+        _showErrorDialog(context, 'Unexpected response format.');
         return [];
       }
+
+      _showErrorDialog(context, 'Server error (${response.statusCode})');
+      return [];
     } catch (e) {
-      // Handle unexpected errors
-      _showErrorDialog(context, 'An error occurred');
+      _showErrorDialog(context, 'Network error: $e');
       return [];
     }
   }

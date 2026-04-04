@@ -42,6 +42,8 @@ void main() async {
 
   await Hive.initFlutter();
   await Hive.openBox('userBox');
+  await Hive.openBox('fixturesBox'); // box to store fixtures
+  await Hive.openBox('fixturesDetailsBox'); // box to store fixtures details
 
   await SubscriptionManager.init(); // <-- set initial value
 

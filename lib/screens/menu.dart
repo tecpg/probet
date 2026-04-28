@@ -17,62 +17,38 @@ class MenuScreen extends StatelessWidget {
     final List<_HelpOption> helpOptions = [
       _HelpOption(
         icon: Icons.star,
-        label: 'Support by rating us 5Stars',
-        trailingIcon: Icons.arrow_forward_ios,
-        onTap: () {
-          _rateApp2();
-        },
+        label: 'Rate Us 5 Stars',
+        iconColor: Colors.amber,
+        onTap: () => _rateApp2(),
       ),
       _HelpOption(
         icon: Icons.facebook,
         label: 'Facebook',
-        trailingIcon: Icons.arrow_forward_ios,
+        iconColor: const Color(0xFF1877F2),
         onTap: () async {
           final url = Uri.parse(
             'https://www.facebook.com/kingsbettingtipspage',
           );
           if (await checkConnectivity(context) && await canLaunchUrl(url)) {
-            launchUrl(url);
+            await launchUrl(url, mode: LaunchMode.externalApplication);
           }
         },
       ),
       _HelpOption(
         icon: Icons.camera_alt,
         label: 'Instagram',
-        trailingIcon: Icons.arrow_forward_ios,
+        iconColor: const Color(0xFFE4405F),
         onTap: () async {
           final url = Uri.parse('https://www.instagram.com/kingsbettingtips');
           if (await checkConnectivity(context) && await canLaunchUrl(url)) {
-            launchUrl(url);
+            await launchUrl(url, mode: LaunchMode.externalApplication);
           }
         },
       ),
-      // _HelpOption(
-      //   icon: Icons.alternate_email,
-      //   label: 'Twitter',
-      //   trailingIcon: Icons.arrow_forward_ios,
-      //   onTap: () async {
-      //     final url = Uri.parse('https://x.com/kbttips?mx=2');
-      //     if (await checkConnectivity(context) && await canLaunchUrl(url)) {
-      //       launchUrl(url);
-      //     }
-      //   },
-      // ),
-      // _HelpOption(
-      //   icon: Icons.send,
-      //   label: 'Telegram',
-      //   trailingIcon: Icons.arrow_forward_ios,
-      //   onTap: () async {
-      //     final url = Uri.parse('https://t.me/+EQVAXh9ctNgwZDJk');
-      //     if (await checkConnectivity(context) && await canLaunchUrl(url)) {
-      //       launchUrl(url);
-      //     }
-      //   },
-      // ),
       _HelpOption(
         icon: Icons.support_agent,
         label: 'Contact Support',
-        trailingIcon: Icons.arrow_forward_ios,
+        iconColor: Colors.blueAccent,
         onTap: () {
           final url = Uri.parse('mailto:mail.kingsbettingtips@gmail.com');
           launchUrl(url);
@@ -81,27 +57,26 @@ class MenuScreen extends StatelessWidget {
       _HelpOption(
         icon: Icons.description,
         label: 'Terms and Conditions',
-        trailingIcon: Icons.arrow_forward_ios,
+        iconColor: Colors.white70,
         onTap: () async {
           final url = Uri.parse(
             'https://bettingtipsnet.com/ios/bookings/legal/terms.php',
           );
           if (await checkConnectivity(context) && await canLaunchUrl(url)) {
-            launchUrl(url);
+            await launchUrl(url, mode: LaunchMode.externalApplication);
           }
         },
       ),
       _HelpOption(
         icon: Icons.privacy_tip,
         label: 'Privacy Policy',
-        trailingIcon: Icons.arrow_forward_ios,
+        iconColor: Colors.white70,
         onTap: () async {
           final url = Uri.parse(
             'https://bettingtipsnet.com/ios/bookings/legal/policy.php',
           );
-
           if (await checkConnectivity(context) && await canLaunchUrl(url)) {
-            launchUrl(url);
+            await launchUrl(url, mode: LaunchMode.externalApplication);
           }
         },
       ),
@@ -110,62 +85,59 @@ class MenuScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: primary,
       appBar: AppBar(
-        automaticallyImplyLeading: false,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFF122E1D), primary],
-            ),
-          ),
-        ),
+        elevation: 0,
+        backgroundColor: Colors.transparent,
+
         title: const Text(
-          "Menu",
+          'Menu',
           style: TextStyle(
             color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 16,
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
           ),
         ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
         centerTitle: true,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(8.0),
-        child: ListView.builder(
-          itemCount: helpOptions.length,
-          itemBuilder: (context, index) {
-            final option = helpOptions[index];
-            return Padding(
-              padding: const EdgeInsets.all(4.0),
-              child: Container(
+      body: ListView.builder(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        itemCount: helpOptions.length,
+        itemBuilder: (context, index) {
+          final option = helpOptions[index];
+          return Card(
+            color: primary,
+            elevation: 0,
+            margin: const EdgeInsets.only(bottom: 8),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: Colors.white.withOpacity(0.08), width: 1),
+            ),
+            child: ListTile(
+              leading: Container(
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
-                  color: primary,
-                  borderRadius: BorderRadius.circular(50),
-                  border: Border.all(color: primary_100),
+                  color: option.iconColor.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: ListTile(
-                  leading: Icon(option.icon, color: secondary),
-                  title: Text(
-                    option.label,
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                  trailing: Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Icon(
-                      option.trailingIcon,
-                      size: 16,
-                      color: white_100,
-                    ),
-                  ),
-                  onTap: option.onTap,
+                child: Icon(option.icon, color: option.iconColor, size: 20),
+              ),
+              title: Text(
+                option.label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
-            );
-          },
-        ),
+              trailing: const Icon(
+                Icons.arrow_forward_ios,
+                size: 14,
+                color: Colors.white38,
+              ),
+              onTap: option.onTap,
+            ),
+          );
+        },
       ),
     );
   }
@@ -174,20 +146,18 @@ class MenuScreen extends StatelessWidget {
 class _HelpOption {
   final IconData icon;
   final String label;
-  final IconData trailingIcon;
+  final Color iconColor;
   final VoidCallback onTap;
 
   _HelpOption({
     required this.icon,
     required this.label,
-    required this.trailingIcon,
+    required this.iconColor,
     required this.onTap,
   });
 }
 
 Future<void> _rateApp2() async {
   final InAppReview inAppReview = InAppReview.instance;
-
-  // Redirect to the App Store if in-app review is not available
   inAppReview.openStoreListing(appStoreId: '6755532515');
 }

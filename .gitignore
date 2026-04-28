@@ -43,3 +43,25 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+# .gitignore
+
+# Environment variables (CRITICAL - never commit!)
+.env
+.env.local
+.env.production
+.env.*.local
+
+# Dart/Flutter
+.dart_tool/
+.packages/
+pubspec.lock
+build/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db

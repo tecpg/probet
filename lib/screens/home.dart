@@ -1,5 +1,3 @@
-import 'package:curved_labeled_navigation_bar/curved_navigation_bar.dart';
-import 'package:curved_labeled_navigation_bar/curved_navigation_bar_item.dart';
 import 'package:flutter/material.dart';
 import 'package:onewinner/color/colors.dart';
 import 'package:onewinner/screens/menu.dart';
@@ -15,52 +13,45 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
-  //State class
   int _page = 0;
-  GlobalKey<CurvedNavigationBarState> _bottomNavigationKey = GlobalKey();
   bool isDeviceConnected = false;
   bool isAlertSet = false;
+
   final screens = [
-    PredictionsScreen(),
-    Premium(),
-    SubscriptionScreen(),
-    MenuScreen(),
+    const PredictionsScreen(),
+    const PremiumPredictionsScreen(),
+    const SubscriptionScreen(),
+    const MenuScreen(),
   ];
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: primary,
-      child: ClipRect(
-        child: Scaffold(
-          extendBody: true,
-          backgroundColor: primary,
-          bottomNavigationBar: Theme(
-            data: Theme.of(context).copyWith(
-              iconTheme: IconThemeData(
-                color: const Color.fromARGB(255, 255, 255, 255),
-              ),
-            ),
-            child: CurvedNavigationBar(
-              backgroundColor: const Color.fromARGB(0, 1, 1, 1),
-              buttonBackgroundColor: secondary,
-              color: const Color.fromARGB(255, 8, 24, 37),
-              key: _bottomNavigationKey,
-              items: [
-                CurvedNavigationBarItem(child: Icon(Icons.home_filled)),
-                CurvedNavigationBarItem(child: Icon(Icons.star)),
-                CurvedNavigationBarItem(child: Icon(Icons.workspace_premium)),
-                CurvedNavigationBarItem(child: Icon(Icons.person)),
-              ],
-              onTap: (index) {
-                setState(() {
-                  _page = index;
-                });
-              },
-            ),
+    return Scaffold(
+      backgroundColor: primary,
+      body: screens[_page],
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _page,
+        type: BottomNavigationBarType.fixed,
+        backgroundColor: const Color(0xFF081825),
+        selectedItemColor: secondary,
+        unselectedItemColor: Colors.white54,
+        selectedFontSize: 12,
+        unselectedFontSize: 11,
+        elevation: 8,
+        onTap: (index) {
+          setState(() {
+            _page = index;
+          });
+        },
+        items: const [
+          BottomNavigationBarItem(icon: Icon(Icons.home_filled), label: 'Home'),
+          BottomNavigationBarItem(icon: Icon(Icons.star), label: 'Premium'),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.workspace_premium),
+            label: 'Subscribe',
           ),
-          body: screens[_page],
-        ),
+          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Menu'),
+        ],
       ),
     );
   }

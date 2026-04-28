@@ -28,3 +28,15 @@ void main() {
     expect(find.text('1'), findsOneWidget);
   });
 }
+
+
+//  curl -X POST "https://api.onesignal.com/notifications" \
+//   -H "Authorization: Key os_v2_app_bag6ymcddvegfhpotuu5nquhlepblv3rexnu6tvsc76txzilu4jgmh3zeii5iuciyd7frv2sclunqltxxctmf2aomybr5pioprekioi" \
+//   -H "Content-Type: application/json" \
+//   -d '{
+//     "app_id": "080dec30-431d-4862-9dee-9d29d6c28759",
+//     "include_player_ids": ["79feb36e-4942-45ea-bbe7-dc990081363c"],
+//     "headings": {"en": "Test"},
+//     "contents": {"en": "Hello from OneSignal API"}
+//   }'
+

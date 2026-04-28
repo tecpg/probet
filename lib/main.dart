@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:hive/hive.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:http/http.dart' as http;
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:internet_connection_checker/internet_connection_checker.dart';
 import 'package:onesignal_flutter/onesignal_flutter.dart';
+import 'package:onewinner/config/app_lifecycle_reactor.dart';
+import 'package:onewinner/config/app_open_ad_manager.dart';
+import 'package:onewinner/services/notification_service.dart';
 import 'package:onewinner/subscription_manager.dart';
 import 'package:onewinner/color/colors.dart';
 import 'package:onewinner/config/constants.dart';
@@ -21,6 +23,7 @@ import 'package:onewinner/screens/home.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Initialize AdMob
   RequestConfiguration requestConfiguration = RequestConfiguration(
     testDeviceIds: ['c52b45dacf7db646ff01f0423fcdad4b'],
   );
@@ -32,20 +35,22 @@ void main() async {
     debugPrint("AdMob init failed: $e");
   }
 
-  // Purchases SDK
+  // Initialize Purchases SDK
   await Purchases.setDebugLogsEnabled(true);
   await Purchases.configure(PurchasesConfiguration(appleApiKey));
 
-  OneSignal.Debug.setLogLevel(OSLogLevel.verbose);
-  OneSignal.initialize("080dec30-431d-4862-9dee-9d29d6c28759");
-  OneSignal.Notifications.requestPermission(true);
+  // ✅ Initialize OneSignal using your NotificationService
+  final notificationService = NotificationService();
+  await notificationService.initialize();
 
+  // Initialize Hive
   await Hive.initFlutter();
+  await Hive.openBox('settings');
   await Hive.openBox('userBox');
-  await Hive.openBox('fixturesBox'); // box to store fixtures
-  await Hive.openBox('fixturesDetailsBox'); // box to store fixtures details
+  await Hive.openBox('fixturesBox');
+  await Hive.openBox('fixturesDetailsBox');
 
-  await SubscriptionManager.init(); // <-- set initial value
+  await SubscriptionManager.init();
 
   runApp(const App());
 }
@@ -53,38 +58,27 @@ void main() async {
 /// **************************************
 /// ROOT MATERIAL APP
 /// **************************************
-class App extends StatelessWidget {
+class App extends StatefulWidget {
   const App({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Pro 1x2 Bet',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(primaryColor: primary, fontFamily: 'CustomFont'),
-      home: const SplashScreen(),
-      // FIRST SCREEN
-    );
-  }
+  State<App> createState() => _AppState();
 }
 
-/// **************************************
-///  MAIN LOGIC CLASS (NO MATERIALAPP HERE)
-/// **************************************
-
-class MyApp extends StatefulWidget {
-  const MyApp({super.key});
-  @override
-  State<MyApp> createState() => _MyAppState();
-}
-
-class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+class _AppState extends State<App> with WidgetsBindingObserver {
+  final AppOpenAdManager _appOpenAdManager = AppOpenAdManager();
+  late AppLifecycleReactor _appLifecycleReactor;
   bool isDeviceConnected = false;
   bool isAlertSet = false;
 
   @override
   void initState() {
     super.initState();
+    _appLifecycleReactor = AppLifecycleReactor(
+      appOpenAdManager: _appOpenAdManager,
+    );
+    _appLifecycleReactor.listenToAppStateChanges();
+
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) checkForAppUpdate(context);
@@ -97,49 +91,52 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// **************************************
-  /// RETURN HOME SCREEN HERE
-  /// **************************************
   @override
   Widget build(BuildContext context) {
-    return const SplashScreen(); // ← MAIN APP SCREEN
+    return MaterialApp(
+      title: 'Pro 1x2 Bet',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(primaryColor: primary, fontFamily: 'CustomFont'),
+      home: const SplashScreen(),
+    );
   }
 
-  // ====================================================
-  //               VERSION CHECK CODE
-  // ====================================================
-
   Future<int> _getAppVersion() async {
-    PackageInfo info = await PackageInfo.fromPlatform();
-    return int.parse(info.buildNumber);
+    PackageInfo packageInfo = await PackageInfo.fromPlatform();
+    print(packageInfo.buildNumber);
+    return int.parse(packageInfo.buildNumber);
   }
 
   Future<void> checkForAppUpdate(BuildContext context) async {
     try {
+      print('checking app update');
       final response = await http.get(
         Uri.parse(
-          'https://www.kingsbettingtips.com/kbtapp-ios/bookings/app_update.php',
+          'https://www.bettingtipsnet.com/ios/onewinner/app_update.php',
         ),
       );
 
       if (response.statusCode == 200) {
+        print('app update--------->>>>>>>>');
         List<dynamic> data = jsonDecode(response.body);
         var result = data[0];
-
-        bool priority = result['pirority'] ?? false;
+        bool pirority = result['pirority'] ?? false;
         int newVersionCode = result['newVersionCode'] ?? 0;
         String updateLink = result['link'] ?? '';
         String heading = result['heading'] ?? 'Update Available';
         String description = result['description'] ?? 'New version available.';
 
-        int currentBuild = await _getAppVersion();
-
-        if (newVersionCode > currentBuild) {
-          showUpdateDialog(context, heading, description, updateLink, priority);
+        int currentBuildNumber = await _getAppVersion(); // code is 6 wh
+        print(currentBuildNumber); // this returns 1 instead
+        print('new version ${result['newVersionCode']}');
+        if (newVersionCode > currentBuildNumber) {
+          showUpdateDialog(context, heading, description, updateLink, pirority);
         }
+      } else {
+        throw Exception('Failed to check update status');
       }
     } catch (e) {
-      print('Update check failed: $e');
+      print('Error checking update: $e');
     }
   }
 
@@ -147,33 +144,36 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     BuildContext context,
     String heading,
     String description,
-    String link,
-    bool priority,
+    String updateLink,
+    bool pirority,
   ) {
     showCupertinoDialog(
       context: context,
-      builder: (_) => CupertinoAlertDialog(
-        title: Text(heading),
-        content: Padding(
-          padding: const EdgeInsets.only(top: 16.0),
-          child: Text(description),
-        ),
-        actions: [
-          if (!priority)
-            CupertinoDialogAction(
-              onPressed: () => Navigator.pop(context),
-              child: const Text("Later"),
-            ),
-          CupertinoDialogAction(
-            onPressed: () {
-              Navigator.pop(context);
-              _launchURL(link);
-            },
-            child: const Text("Update Now"),
-            isDestructiveAction: true,
+      builder: (BuildContext context) {
+        return CupertinoAlertDialog(
+          title: Text(heading),
+          content: Padding(
+            padding: const EdgeInsets.only(top: 16.0),
+            child: Text(description),
           ),
-        ],
-      ),
+          actions: [
+            if (!pirority)
+              CupertinoDialogAction(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Later'),
+                isDefaultAction: true,
+              ),
+            CupertinoDialogAction(
+              onPressed: () {
+                Navigator.pop(context);
+                _launchURL(updateLink);
+              },
+              child: const Text('Update Now'),
+              isDestructiveAction: true,
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -182,47 +182,41 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       final Uri url = Uri.parse(link);
       if (await canLaunchUrl(url)) {
         await launchUrl(url);
+      } else {
+        print('Could not launch $url');
       }
     }
   }
 
-  // ====================================================
-  //               NETWORK CHECK
-  // ====================================================
-
   Future<bool> checkConnectivity(BuildContext context) async {
-    var result = await Connectivity().checkConnectivity();
-    if (result == ConnectivityResult.none) {
+    var connectivityResult = await Connectivity().checkConnectivity();
+    if (connectivityResult == ConnectivityResult.none) {
       showDialogBox();
       return false;
+    } else {
+      return true;
     }
-    return true;
   }
 
-  void showDialogBox() {
-    showCupertinoDialog(
-      context: context,
-      builder: (_) => CupertinoAlertDialog(
-        title: const Text('No Connection'),
-        content: const Text('Please check your internet connectivity'),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(context);
-              isAlertSet = false;
-
-              isDeviceConnected =
-                  await InternetConnectionChecker().hasConnection;
-
-              if (!isDeviceConnected && isAlertSet == false) {
-                showDialogBox();
-                isAlertSet = true;
-              }
-            },
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
-  }
+  void showDialogBox() => showCupertinoDialog<String>(
+    context: context,
+    builder: (BuildContext context) => CupertinoAlertDialog(
+      title: const Text('No Connection'),
+      content: const Text('Please check your internet connectivity'),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () async {
+            Navigator.pop(context, 'Cancel');
+            setState(() => isAlertSet = false);
+            isDeviceConnected = await InternetConnectionChecker().hasConnection;
+            if (!isDeviceConnected && isAlertSet == false) {
+              showDialogBox();
+              setState(() => isAlertSet = true);
+            }
+          },
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
 }

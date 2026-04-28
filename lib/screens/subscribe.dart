@@ -20,22 +20,21 @@ class SubscriptionScreen extends StatefulWidget {
 }
 
 class _SubscriptionScreenState extends State<SubscriptionScreen> {
-  int selectedPackage = 1; // 0 = Weekly, 1 = Monthly, 2 = 3 Months
+  int selectedPackage = 1;
   bool isLoading = true;
-  int _selectedOption = 0; // Non-nullable int with default value
+  int _selectedOption = -1;
   Offerings? _offerings;
   Map<String, EntitlementInfo> _entitlements = {};
-
   List<bool> _isLoadingList = [];
   late StreamSubscription subscription;
   bool isDeviceConnected = false;
   bool isAlertSet = false;
   bool isLoggedIn = false;
   bool hideContainer = false;
+
   @override
   void initState() {
     super.initState();
-
     _fetchOfferings();
     _loadEntitlements();
     _checkActiveSubscription();
@@ -54,7 +53,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         });
       }
     } catch (e) {
-      // Handle error
+      print('Error fetching offerings: $e');
     }
   }
 
@@ -69,15 +68,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     }
   }
 
-  void _handleAction() {
-    if (mounted) {
-      // Access context or perform actions only if widget is still mounted
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Action performed')));
-    }
-  }
-
   Future<void> _purchasePackage(Package package, int index) async {
     setState(() {
       _isLoadingList[index] = true;
@@ -86,7 +76,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       PurchaseResult result = await Purchases.purchasePackage(package);
       CustomerInfo customerInfo = result.customerInfo;
 
-      // Handle successful purchase
       String offeringName = customerInfo.entitlements.active.keys.first;
       print('Purchase successful: $offeringName');
       paymentDialogBox(
@@ -101,26 +90,21 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
         var box = Hive.box('userBox');
         await box.put('active_subscription', true);
-
         await SubscriptionManager.updateSubscription(true);
 
-        // Optionally, refresh UI if needed
         if (mounted) setState(() {});
       }
     } catch (e) {
       if (e is PlatformException) {
         if (e.message != null &&
             e.message!.contains('Purchase was cancelled.')) {
-          // Handle purchase cancellation
           print('Purchase was cancelled');
           paymentDialogBox('Purchase cancelled', 'The purchase was cancelled.');
         } else {
-          // Handle other known purchase errors
           print('Error purchasing package: ${e.message}');
           paymentDialogBox('Error purchasing package', '${e.message}');
         }
       } else {
-        // Handle unknown errors
         print('Unknown error: $e');
         paymentDialogBox('Unknown error', '$e');
       }
@@ -134,24 +118,14 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   Future<void> _checkActiveSubscription() async {
     try {
       CustomerInfo customerInfo = await Purchases.getCustomerInfo();
-
-      // Check if there are any active entitlements
       bool hasActiveSubscription = customerInfo.entitlements.active.isNotEmpty;
-
-      // Open Hive box
       var box = Hive.box('userBox');
+
       if (hasActiveSubscription) {
-        // Save active subscription status in Hive
         await box.put('active_subscription', true);
         await SubscriptionManager.updateSubscription(true);
-
         print('✅ User has an active subscription');
-        customerInfo.entitlements.active.forEach((key, entitlement) {
-          print('Active Entitlement: ${entitlement.identifier}');
-          print('Expires on: ${entitlement.expirationDate}');
-        });
       } else {
-        // Save inactive subscription status in Hive
         await box.put('active_subscription', false);
         await SubscriptionManager.updateSubscription(false);
         print('❌ User does not have an active subscription');
@@ -164,33 +138,36 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   Future<void> _restorePurchases() async {
     try {
       CustomerInfo restoredInfo = await Purchases.restorePurchases();
-
-      // Check if there are any active entitlements
       bool hasActiveSubscription = restoredInfo.entitlements.active.isNotEmpty;
 
       if (hasActiveSubscription) {
-        // The user has an active subscription
-
         print('User has an active subscription after restoration');
-        // You can further check the details if needed
         restoredInfo.entitlements.active.forEach((key, entitlement) {
           print('Active Entitlement: ${entitlement.identifier}');
           print('Expires on: ${entitlement.expirationDate}');
-
           _loadEntitlements();
         });
-      } else {
-        if (mounted) {
-          // The user does not have an active subscription
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: primary,
-              content: Text(
-                'You do not have an active subscription after restoration',
-              ),
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: Colors.green,
+            content: const Text('Subscription restored successfully!'),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
             ),
-          );
-        }
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: Colors.orange,
+            content: const Text('No active subscription found'),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+        );
         print('User does not have an active subscription after restoration');
       }
     } catch (e) {
@@ -206,7 +183,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       });
 
       if (entitlements.isNotEmpty) {
-        // Show the popup dialog as soon as the widget is initialized
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             _showPopupDialog(context, entitlements);
@@ -219,7 +195,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   Future<Map<String, EntitlementInfo>> _getEntitlementPackageName() async {
     try {
       CustomerInfo customerInfo = await Purchases.getCustomerInfo();
-
       if (customerInfo.entitlements.active.isNotEmpty) {
         return customerInfo.entitlements.active;
       } else {
@@ -245,52 +220,48 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           content: Column(
-            children: [
-              ..._entitlements.entries.map((entry) {
-                final entitlement = entry.value;
-                final String entitlementIdentifier = entitlement.identifier;
-                final String packageName = entitlement.productIdentifier;
-                final DateTime? expirationDate =
-                    entitlement.expirationDate != null
-                    ? DateTime.parse(entitlement.expirationDate!).toLocal()
-                    : null;
+            children: _entitlements.entries.map((entry) {
+              final entitlement = entry.value;
+              final String entitlementIdentifier = entitlement.identifier;
+              final DateTime? expirationDate =
+                  entitlement.expirationDate != null
+                  ? DateTime.parse(entitlement.expirationDate!).toLocal()
+                  : null;
+              final String expirationDateOnly = expirationDate != null
+                  ? '${expirationDate.year}-${expirationDate.month}-${expirationDate.day}'
+                  : 'N/A';
 
-                final String expirationDateOnly = expirationDate != null
-                    ? '${expirationDate.year}-${expirationDate.month}-${expirationDate.day}'
-                    : 'N/A';
-
-                return CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                  },
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: Row(
-                          children: [
-                            const Icon(CupertinoIcons.lock_open_fill),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'You are already on ${entitlementIdentifier} plan. Go back now',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: CupertinoColors.black,
-                                ),
+              return CupertinoButton(
+                padding: EdgeInsets.zero,
+                onPressed: () {
+                  Navigator.of(context).pop();
+                },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Row(
+                        children: [
+                          const Icon(CupertinoIcons.lock_open_fill),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'You are already on $entitlementIdentifier plan. Go back now',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: CupertinoColors.black,
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 10),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ],
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                ),
+              );
+            }).toList(),
           ),
           actions: [
             CupertinoDialogAction(
@@ -348,12 +319,32 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         centerTitle: true,
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Image.asset(width: 150, 'assets/images/pro_games.png'),
-            SizedBox(height: 8),
+            // Premium Icon
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.amber.withOpacity(0.15),
+                    Colors.amber.withOpacity(0.05),
+                  ],
+                ),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.amber.withOpacity(0.3)),
+              ),
+              child: Image.asset(
+                'assets/images/pro_games.png',
+                width: 80,
+                height: 80,
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Title
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -361,213 +352,176 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   "GO ",
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 18,
+                    fontSize: 22,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                Image.asset('assets/images/pro.png', width: 40, height: 15),
+                Image.asset('assets/images/pro.png', width: 45, height: 18),
               ],
-            ),
-
-            const SizedBox(height: 8),
-
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.check, color: secondary, size: 18),
-                const SizedBox(width: 8),
-                Text(
-                  'Access to Pro Tips',
-                  style: TextStyle(color: Colors.white70, fontSize: 14),
-                ),
-              ],
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.check, color: secondary, size: 18),
-                const SizedBox(width: 8),
-                Text(
-                  'Ad-free Experience',
-                  style: TextStyle(color: Colors.white70, fontSize: 14),
-                ),
-              ],
-            ),
-            SizedBox(height: 24),
-            const Text(
-              "Choose Your Plan",
-              style: TextStyle(color: Colors.white, fontSize: 14),
             ),
             const SizedBox(height: 16),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 💰 Subscription Packages
-                ListView.builder(
-                  physics: NeverScrollableScrollPhysics(),
-                  shrinkWrap: true,
-                  padding: EdgeInsets.zero, // remove ListView default padding
-                  itemCount: _offerings!.current!.availablePackages.length,
-                  itemBuilder: (context, index) {
-                    final package =
-                        _offerings!.current!.availablePackages[index];
 
-                    return buildOptionRow(
-                      index,
-                      package.storeProduct.title,
-                      package.storeProduct.description,
-                      package.storeProduct.priceString,
-                      package,
-                    );
-                  },
+            // Benefits
+            _buildBenefitRow(Icons.check_circle, 'Access to Pro Tips'),
+            const SizedBox(height: 10),
+            _buildBenefitRow(Icons.check_circle, 'Ad-free Experience'),
+            const SizedBox(height: 10),
+            _buildBenefitRow(Icons.check_circle, 'Early Access to Predictions'),
+            const SizedBox(height: 10),
+            _buildBenefitRow(Icons.check_circle, 'Higher Success Rate Tips'),
+
+            const SizedBox(height: 32),
+
+            // Section Title
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.amber.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Text(
+                "Choose Your Plan",
+                style: TextStyle(
+                  color: Colors.amber,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
                 ),
+              ),
+            ),
 
-                SizedBox(height: 20), // optional, small spacing
-                GradientSubscribeButton(
-                  onPressed: () {
-                    if (_selectedOption == -1) {
-                      paymentDialogBox(
-                        "Select a Plan",
-                        "Please choose a subscription plan.",
-                      );
-                      return;
-                    }
+            const SizedBox(height: 20),
 
-                    final selectedPackage =
-                        _offerings!.current!.availablePackages[_selectedOption];
+            // Subscription Packages
+            ListView.builder(
+              physics: const NeverScrollableScrollPhysics(),
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: _offerings!.current!.availablePackages.length,
+              itemBuilder: (context, index) {
+                final package = _offerings!.current!.availablePackages[index];
+                return _buildPackageCard(
+                  index,
+                  package.storeProduct.title,
+                  package.storeProduct.description,
+                  package.storeProduct.priceString,
+                  package,
+                );
+              },
+            ),
 
-                    _purchasePackage(selectedPackage, _selectedOption);
-                  },
+            const SizedBox(height: 24),
+
+            // Subscribe Button
+            GradientSubscribeButton(
+              onPressed: () {
+                if (_selectedOption == -1) {
+                  paymentDialogBox(
+                    "Select a Plan",
+                    "Please choose a subscription plan.",
+                  );
+                  return;
+                }
+                final selectedPackage =
+                    _offerings!.current!.availablePackages[_selectedOption];
+                _purchasePackage(selectedPackage, _selectedOption);
+              },
+            ),
+
+            const SizedBox(height: 20),
+
+            // Restore Button
+            GestureDetector(
+              onTap: _restorePurchases,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 12,
+                  horizontal: 24,
+                ),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.white.withOpacity(0.2)),
+                  borderRadius: BorderRadius.circular(30),
+                ),
+                child: const Text(
+                  "Restore Subscription",
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontWeight: FontWeight.w500,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 24),
+
+            // Legal Links
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _buildLegalLink(
+                  "Terms",
+                  'https://www.bettingtipsnet.com/ios/bookings/legal/terms.php',
+                ),
+                Container(
+                  width: 1,
+                  height: 12,
+                  margin: const EdgeInsets.symmetric(horizontal: 12),
+                  color: Colors.white24,
+                ),
+                _buildLegalLink(
+                  "Privacy",
+                  'https://www.bettingtipsnet.com/ios/bookings/legal/policy.php',
                 ),
               ],
             ),
-            const SizedBox(height: 40), // extra spacing for scroll end
-            // Display the selected widget
-            GestureDetector(
-              onTap: () {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      backgroundColor: secondary,
-                      content: Text(
-                        'Checking for active subscription...',
-                        style: TextStyle(color: primary),
-                      ),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                }
-                _restorePurchases();
-              },
-              child: SizedBox(
-                child: Container(
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: const Color.fromARGB(255, 29, 68, 98),
-                      width: 1,
-                    ),
-                    borderRadius: BorderRadius.all(Radius.circular(50)),
-                  ),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 10, horizontal: 20),
-                    child: Text(
-                      "Restore Subscription",
-                      style: TextStyle(
-                        color: white,
-                        fontWeight: FontWeight.w500,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 10,
-                  horizontal: 20,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    GestureDetector(
-                      onTap: () async {
-                        final url = Uri.parse(
-                          'https://www.bettingtipsnet.com/ios/bookings/legal/terms.php',
-                        );
-                        bool isDeviceConnected = false;
-                        isDeviceConnected =
-                            await InternetConnectionChecker().hasConnection;
-                        if (isDeviceConnected) {
-                          if (await canLaunchUrl(url)) {
-                            launchUrl(url);
-                          } else {
-                            // ignore: avoid_print
-                            print("Can't launch $url");
-                          }
-                        }
-                      },
-                      child: const Text(
-                        "Terms and Conditions",
-                        style: TextStyle(
-                          color: Colors.white70,
-                          fontWeight: FontWeight.w500,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () async {
-                        final url = Uri.parse(
-                          'https://www.bettingtipsnet.com/ios/bookings/legal/policy.php',
-                        );
 
-                        bool isDeviceConnected = false;
-                        isDeviceConnected =
-                            await InternetConnectionChecker().hasConnection;
-                        if (isDeviceConnected) {
-                          if (await canLaunchUrl(url)) {
-                            launchUrl(url);
-                          } else {
-                            // ignore: avoid_print
-                            print("Can't launch $url");
-                          }
-                        }
-                      },
-                      child: const Text(
-                        "Privacy Policy",
-                        style: TextStyle(
-                          color: Colors.white70,
-                          fontWeight: FontWeight.w500,
-                          fontSize: 12, // Optional for emphasis
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            const SizedBox(height: 20),
+
+            // Terms Text
+            const Text(
+              "Payment is charged to users account at confirmation of purchase. This is not a free trial product. Subscription will automatically renew at the end of your billing period. You can cancel your subscription anytime by going into App Store account settings.",
+              style: TextStyle(color: Colors.white38, fontSize: 10),
+              textAlign: TextAlign.center,
             ),
 
-            const SizedBox(
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: 10, horizontal: 20),
-                child: Text(
-                  "Payment is charged to users account at confirmation of purchase. This is not a free trial product. Subscription will automatically renew at the end of your billing period. You can cancel your subscription anytime by going into App Store account settings.",
-                  style: TextStyle(color: Colors.white70, fontSize: 12),
-                  textAlign: TextAlign.center, // Centers text horizontally
-                ),
-              ),
-            ),
-            const SizedBox(height: 40), // extra spacing for scroll end
+            const SizedBox(height: 40),
           ],
         ),
       ),
     );
   }
 
-  Widget buildOptionRow(
+  Widget _buildBenefitRow(IconData icon, String text) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(icon, size: 16, color: Colors.green),
+        const SizedBox(width: 8),
+        Text(text, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+      ],
+    );
+  }
+
+  Widget _buildLegalLink(String title, String url) {
+    return GestureDetector(
+      onTap: () async {
+        final uri = Uri.parse(url);
+        if (await canLaunchUrl(uri)) {
+          await launchUrl(uri);
+        }
+      },
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: Colors.white54,
+          fontWeight: FontWeight.w500,
+          fontSize: 12,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPackageCard(
     int value,
     String title,
     String subtitle,
@@ -575,52 +529,58 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     Package package,
   ) {
     bool isSelected = _selectedOption == value;
+    bool isRecommended = value == 1;
 
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Center(
-          child: GestureDetector(
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [const Color(0xFF1A2F2A), const Color(0xFF0E1E1A)],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isSelected ? Colors.amber : Colors.white.withOpacity(0.08),
+          width: isSelected ? 1.5 : 1,
+        ),
+      ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          GestureDetector(
             onTap: () {
               setState(() => _selectedOption = value);
             },
-            child: Container(
-              width: MediaQuery.of(context).size.width * 0.85,
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              decoration: BoxDecoration(
-                color: primary,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isSelected
-                      ? secondary
-                      : const Color.fromARGB(255, 29, 68, 98),
-                  width: isSelected ? 1.5 : 1,
-                ),
-              ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  Theme(
-                    data: Theme.of(context).copyWith(
-                      checkboxTheme: CheckboxThemeData(
-                        side: MaterialStateBorderSide.resolveWith((states) {
-                          return BorderSide(color: secondary, width: 2);
-                        }),
-                        fillColor: MaterialStateProperty.resolveWith((states) {
-                          return states.contains(MaterialState.selected)
-                              ? secondary
-                              : Colors.transparent;
-                        }),
-                        checkColor: MaterialStateProperty.all(Colors.white),
+                  // Radio/Check indicator
+                  Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isSelected ? Colors.amber : Colors.white54,
+                        width: 2,
                       ),
                     ),
-                    child: Checkbox(
-                      value: isSelected,
-                      onChanged: (_) {
-                        setState(() => _selectedOption = value);
-                      },
-                    ),
+                    child: isSelected
+                        ? Center(
+                            child: Container(
+                              width: 12,
+                              height: 12,
+                              decoration: const BoxDecoration(
+                                color: Colors.amber,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          )
+                        : null,
                   ),
+                  const SizedBox(width: 16),
 
                   Expanded(
                     child: Column(
@@ -630,15 +590,17 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           title,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 14,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           price,
                           style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 13,
+                            color: Colors.amber,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ],
@@ -648,39 +610,38 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               ),
             ),
           ),
-        ),
 
-        if (value == 1)
-          Positioned(
-            right: 30,
-            top: -10,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color.fromARGB(255, 250, 217, 1),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: const Text(
-                "Recommended",
-                style: TextStyle(
-                  color: Colors.black,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
+          if (isRecommended)
+            Positioned(
+              right: 12,
+              top: -8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Colors.amber, Colors.orange],
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Text(
+                  "Recommended",
+                  style: TextStyle(
+                    color: Colors.black,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 
-  Future<void> checkConnectivity(BuildContext context) async {
-    isDeviceConnected = await InternetConnectionChecker().hasConnection;
-    if (isDeviceConnected) {
-    } else {}
-  }
-
-  showDialogBox(String msg) => showCupertinoDialog<String>(
+  void showDialogBox(String msg) => showCupertinoDialog<String>(
     context: context,
     builder: (BuildContext context) => CupertinoAlertDialog(
       title: const Text('Error Occured'),
@@ -691,10 +652,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             Navigator.pop(context, 'Cancel');
             setState(() => isAlertSet = false);
             isDeviceConnected = await InternetConnectionChecker().hasConnection;
-            // if (!isDeviceConnected && isAlertSet == false) {
-            //   showDialogBox();
-            //   setState(() => isAlertSet = true);
-            // }
           },
           child: const Text('OK'),
         ),
@@ -702,27 +659,23 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     ),
   );
 
-  paymentDialogBox(String title, String msg) => showCupertinoDialog<String>(
-    context: context,
-    builder: (BuildContext context) => CupertinoAlertDialog(
-      title: Text(title),
-      content: Text(msg),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () async {
-            Navigator.pop(context, 'Cancel');
-            setState(() => isAlertSet = false);
-            isDeviceConnected = await InternetConnectionChecker().hasConnection;
-            // if (!isDeviceConnected && isAlertSet == false) {
-            //   showDialogBox();
-            //   setState(() => isAlertSet = true);
-            // }
-          },
-          child: const Text('OK'),
+  void paymentDialogBox(String title, String msg) =>
+      showCupertinoDialog<String>(
+        context: context,
+        builder: (BuildContext context) => CupertinoAlertDialog(
+          title: Text(title),
+          content: Text(msg),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(context, 'Cancel');
+                setState(() => isAlertSet = false);
+              },
+              child: const Text('OK'),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      );
 }
 
 class GradientSubscribeButton extends StatefulWidget {
@@ -739,8 +692,8 @@ class _GradientSubscribeButtonState extends State<GradientSubscribeButton> {
   late Timer _timer;
 
   final List<List<Color>> _gradients = [
-    [Color(0xFF2BD46C), primaryGradient],
-    [secondaryGradient, Color(0xFF2BD46C)],
+    [Color(0xFF2BD46C), const Color(0xFF1A2F2A)],
+    [const Color(0xFF1A2F2A), Color(0xFF2BD46C)],
     [Color(0xFF2BD46C), Colors.lightGreenAccent],
   ];
 
@@ -764,33 +717,36 @@ class _GradientSubscribeButtonState extends State<GradientSubscribeButton> {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: widget.onPressed,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(30),
       child: AnimatedContainer(
         duration: const Duration(seconds: 2),
         curve: Curves.easeInOut,
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        width: 300,
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 16),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: _gradients[_colorIndex],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Column(
-          children: [
-            const Center(
-              child: Text(
-                "Subscribe Now",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+          borderRadius: BorderRadius.circular(30),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.green.withOpacity(0.3),
+              blurRadius: 15,
+              offset: const Offset(0, 4),
             ),
           ],
+        ),
+        child: const Center(
+          child: Text(
+            "Subscribe Now",
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
         ),
       ),
     );

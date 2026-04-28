@@ -71,5 +71,9 @@
     <key>UIApplicationSupportsIndirectInputEvents</key>
     <true/>
 
+	<!-- OneSignal / Notifications - Keep only if you really need location for push notifications -->
+<key>NSUserTrackingUsageDescription</key>
+<string>This identifier will be used to deliver better ads to you.</string>
+
 </dict>
 </plist>
